@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Blog CRUD • Simple UI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="card">
+      <div class="header">
+        <div>
+          <h1>Blog CRUD </h1>
+          <p class="sub"> </p>
+        </div>
+        <div class="badge" id="apiStatus"><span class="dot"></span>API: checking</div>
+      </div>
+
+      <label>Title *</label>
+      <input id="title" placeholder=" " />
+
+      <label>Body *</label>
+      <textarea id="body" placeholder=" "></textarea>
+
+      <label>Author (optional)</label>
+      <input id="author" placeholder=' ' />
+
+      <div class="row">
+        <button class="btn-primary" onclick="createBlog()">Create</button>
+        <button class="btn-ghost" onclick="clearForm()">Clear</button>
+        <button class="btn-ghost" onclick="loadBlogs()">Refresh list</button>
+      </div>
+
+      <div class="status" id="status"></div>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const postsEl = document.getElementById("posts");
+    const countPill = document.getElementById("countPill");
+    const apiStatus = document.getElementById("apiStatus");
+
+    function setStatus(msg, ok=true){
+      statusEl.textContent = msg;
+      statusEl.style.color = ok ? "#2b2b2b" : "#b0003a";
+    }
+
+    function clearForm(){
+      title.value = "";
+      body.value = "";
+      author.value = "";
+      setStatus("");
+    }
+
+    function escapeHtml(str){
+      return String(str).replaceAll("&","&amp;")
+                        .replaceAll("<","&lt;")
+                        .replaceAll(">","&gt;");
+    }
+
+    async function pingApi(){
+      try{
+        const res = await fetch("/blogs");
+        if(!res.ok) throw new Error("Bad status");
+        apiStatus.innerHTML = '<span class="dot"></span>API: online';
+      } catch(e){
+        apiStatus.innerHTML = '<span class="dot"></span>API: offline';
+      }
+    }
+
+    async function createBlog(){
+      const t = title.value.trim();
+      const b = body.value.trim();
+      const a = author.value.trim();
+
+      if(!t || !b){
+        setStatus(" ", false);
+        return;
+      }
+
+      try{
+        const res = await fetch("/blogs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: t, body: b, author: a || undefined })
+        });
+
+        const data = await res.json().catch(()=> ({}));
+
+        if(!res.ok){
+          setStatus("Ошибка: " + (data.error || "Cannot create the post"), false);
+          return;
+        }
+
+        setStatus("Post created");
+        clearForm();
+        await loadBlogs();
+        await pingApi();
+      } catch(e){
+        setStatus(" ", false);
+      }
+    }
+
+    async function loadBlogs(){
+      try{
+        const res = await fetch("/blogs");
+        const blogs = await res.json();
+
+        if(!Array.isArray(blogs)) throw new Error("Bad response");
+
+        postsEl.innerHTML = "";
+        countPill.textContent = `${blogs.length} items`;
+
+        if(blogs.length === 0){
+          postsEl.innerHTML = `<div class="post"><p class="small">Пока нет постов. Создай первый 🌸</p></div>`;
+          return;
+        }
+
+        blogs.forEach(post => {
+          const title = escapeHtml(post.title || "");
+          const body = escapeHtml(post.body || "");
+          const author = escapeHtml(post.author || "Anonymous");
+          const id = escapeHtml(post._id || "");
+          const created = post.createdAt ? new Date(post.createdAt).toLocaleString() : "";
+
+          const el = document.createElement("div");
+          el.className = "post";
+          el.innerHTML = `
+            <h3>${title}</h3>
+            <div class="meta">
+              <span class="pill">by ${author}</span>
+              <span class="pill">${created}</span>
+              <span class="pill">${id.slice(0,8)}…</span>
+            </div>
+            <p>${body}</p>
+          `;
+          postsEl.appendChild(el);
+        });
+
+      } catch(e){
+        postsEl.innerHTML = `<div class="post"><p class="small">Не могу загрузить список. Проверь, что сервер запущен и GET /blogs работает.</p></div>`;
+        countPill.textContent = "—";
+      }
+    }
+
+    // pingApi();
+    // loadBlogs();
+  </script>
+</body>
+</html>
